@@ -1,10 +1,14 @@
 require("dotenv").config();
 const { Pool } = require("pg");
+const fs = require("fs");
+const path = require("path");
 
 const pool = new Pool({
   connectionString: process.env.POSTGRE_URL,
   ssl: {
-    rejectUnauthorized: false,
+    // TODO: Verify DB certificate before going live
+    // rejectUnauthorized: true, 
+    ca: fs.readFileSync(path.join(__dirname, "../../certs/CollabSplit-DB-ca.crt"), "utf8")
   },
 });
 
