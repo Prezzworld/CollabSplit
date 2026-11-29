@@ -26,7 +26,7 @@ const processChargeSuccess = async (data) => {
   }
 
   const feeKobo = Number(data.fees || 0)
-  const netNaira = (expectedKobo - feeKobo) / 100;
+  const netKobo = (expectedKobo - feeKobo);
   const payerName = [data.customer?.first_name, data.customer?.last_name].filter(Boolean).join(" ") || data.customer?.email || payment.payer_email
 
   const client  = await pool.connect();
@@ -46,7 +46,7 @@ const processChargeSuccess = async (data) => {
     const link = await findLinkById(payment.payment_link_id, client)
     const members = await assertProjectPayable(link.project_id)
 
-    const splits = await calculateSplits(netNaira, members)
+    const splits = await calculateSplits(netKobo, members)
     const payouts = splits.map(s => ({
       ...s,
       paymentId: payment.id,

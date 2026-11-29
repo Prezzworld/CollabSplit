@@ -25,8 +25,8 @@ const requireMember = async (projectId, requesterId) => {
     error.statusCode = 403;
     throw error;
   }
-  return members
-}
+  return members;
+};
 
 const assertProjectPayable = async (projectId) => {
   const members = await findMembersByProject(projectId);
@@ -68,30 +68,46 @@ const assertProjectPayable = async (projectId) => {
   return members;
 };
 
-const calculateSplits = (amountNaira, members) => {
-  const splits = members.map((m) => ({
-    userId: m.user_id,
-    percentage: Number(m.percentage),
-    bankName: m.bank_name,
-    bankCode: m.bank_code,
-    accountNumber: m.account_number,
-    country: m.country,
-    amount: Math.round(amountNaira * Number(m.percentage)) / 100,
-  }));
+const calculateSplits = (amountKobo, members) => {
+  if (amountKobo <= 0) {
+    const error = new Error("Amount must be greater than zero");
+    error.statusCode = 400;
+    throw error;
+  }
 
-  const total = splits.reduce((s, x) => s + x.amount, 0);
-  const diff = Math.round((amountNaira - total) * 100) / 100;
+  const splits = members.map((m) => {
+    const pcHundredths = Math.round(Number(m.percentage) * 100);
+    return {
+      userId: m.user_id,
+      percentage: Number(m.percentage),
+      bankName: m.bank_name,
+      bankCode: m.bank_code,
+      accountNumber: m.account_number,
+      country: m.country,
+      shareKobo: Math.floor((amountKobo * pcHundredths) / 10000),
+    };
+  });
 
-  if (diff !== 0) {
+  const total = splits.reduce((s, x) => s + x.shareKobo, 0);
+  const leftover = amountKobo - total;
+
+  if (leftover > 0) {
     // Assign residual to owner (role='owner')
     const owner = splits.find((s) => {
       const member = members.find((m) => m.user_id === s.userId);
       return member.role === "owner";
     });
-    if (owner) owner.amount = Math.round((owner.amount + diff) * 100) / 100;
+    if (owner)
+      owner.shareKobo += leftover;
   }
 
-  return splits;
+  return splits.map((s) => {
+    const { shareKobo, ...rest } = s;
+    return {
+      ...rest,
+      amount: shareKobo / 100,
+    };
+  });
 };
 
 const projectEditable = async (projectId) => {
@@ -100,7 +116,7 @@ const projectEditable = async (projectId) => {
   if (project.status === "archived" || link) {
     const error = new Error("Project cannot be edited");
     error.statusCode = 409;
-    throw error
+    throw error;
   }
 };
 
@@ -108,4 +124,11 @@ const generateUrl = (token) => {
   return `${process.env.CLIENT_BASE_URL}/pay/${token}`;
 };
 
-module.exports = { requireOwner, assertProjectPayable, calculateSplits, projectEditable, generateUrl, requireMember };
+module.exports = {
+  requireOwner,
+  assertProjectPayable,
+  calculateSplits,
+  projectEditable,
+  generateUrl,
+  requireMember,
+};
