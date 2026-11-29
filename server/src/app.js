@@ -3,6 +3,7 @@ const express = require("express");
 const app = express();
 const helmet = require("helmet");
 const cors = require("cors");
+const {limiter} = require("./middlewares/rateLimiter.middleware");
 const errorHandler = require("./middlewares/error.middleware");
 const authRoutes = require("./routes/auth.routes");
 const projectRoutes = require("./routes/project.routes");
@@ -18,6 +19,8 @@ app.use(
     },
   }),
 );
+
+app.use(limiter());
 
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/projects", projectRoutes);
