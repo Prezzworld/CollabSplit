@@ -64,4 +64,12 @@ const updateProjectStatus = async ({projectId, status}, client  = pool) => {
   return rows[0]
 }
 
-module.exports = { createProject, findProjectById, getProjects, getProjectDetails, updateProjectStatus };
+const lockProject = async (projectId, client = pool) => {
+  const lockQuery = `
+    SELECT id, owner_id, status FROM projects WHERE id = $1 FOR UPDATE
+  `;
+  const {rows} = await client.query(lockQuery, [projectId]); 
+  return rows[0];
+}
+
+module.exports = { createProject, findProjectById, getProjects, getProjectDetails, updateProjectStatus, lockProject };

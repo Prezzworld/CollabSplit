@@ -1,4 +1,5 @@
 const crypto = require("crypto");
+const pool = require("../config/db");
 const {
   requireOwner,
   assertProjectPayable,
@@ -11,51 +12,54 @@ const {
   updatePaymentLinkInfo,
   switchLinkStatus
 } = require("../repositories/paymentLink.repository.js");
-const {
-  findMembersByProject,
-} = require("../repositories/member.repository.js");
+const { lockProject } = require("../repositories/project.repository.js");
 
 const createLink = async ({ projectId, requesterId, data }) => {
-  await requireOwner(projectId, requesterId);
-  await assertProjectPayable(projectId);
-
-  const existingPaymentLink = await findLinkByProject(projectId);
-  if (existingPaymentLink) {
-    const error = new Error("A payment link already exists for this project");
-    error.statusCode = 409;
-    throw error;
-  }
-
-  const token = crypto.randomBytes(12).toString("base64url");
-
+  const client = await pool.connect();
   try {
+    await client.query("BEGIN");
+    await lockProject(projectId, client)
+    const project = await requireOwner(projectId, requesterId, client);
+    if(project.status === "archived") {
+      const error = new Error("Cannot create payment link for an archived project");
+      error.statusCode = 409;
+      throw error;
+    }
+    await assertProjectPayable(projectId, client);
+
+    const existingPaymentLink = await findLinkByProject(projectId, client);
+    if (existingPaymentLink) {
+      const error = new Error("A payment link already exists for this project");
+      error.statusCode = 409;
+      throw error;
+    }
+
+    const token = crypto.randomBytes(12).toString("base64url");
+
     const link = await createPaymentLink({
       projectId,
       token,
       description: data.description,
       suggestedAmount: data.suggested_amount,
-    });
+    }, client);
     const url = generateUrl(link.token);
 
+    await client.query("COMMIT");
     return { ...link, url };
   } catch (err) {
+    await client.query("ROLLBACK");
     if (err.code === "23505") {
       const error = new Error("A payment link already exists for this project");
       error.statusCode = 409;
       throw error;
     }
     throw err;
+  } finally {
+    client.release();
   }
 };
 
 const getPaymentLink = async ({ projectId, requesterId }) => {
-  // const members = await findMembersByProject(projectId);
-  // const requesterPresent = members.find((m) => m.user_id === requesterId);
-  // if (!requesterPresent) {
-  //   const error = new Error("You are not a member of this project");
-  //   error.statusCode = 403;
-  //   throw error;
-  // }
   await requireMember(projectId, requesterId);
 
   const link = await findLinkByProject(projectId);

@@ -1,9 +1,10 @@
+const pool = require("../config/db");
 const { findMembersByProject } = require("../repositories/member.repository");
 const { findLinkByProject } = require("../repositories/paymentLink.repository");
 const { findProjectById } = require("../repositories/project.repository");
 
-const requireOwner = async (projectId, requesterId) => {
-  const project = await findProjectById(projectId);
+const requireOwner = async (projectId, requesterId, client = pool) => {
+  const project = await findProjectById(projectId, client);
   if (!project) {
     const err = new Error("Project not found");
     err.statusCode = 404;
@@ -17,8 +18,8 @@ const requireOwner = async (projectId, requesterId) => {
   return project;
 };
 
-const requireMember = async (projectId, requesterId) => {
-  const members = await findMembersByProject(projectId);
+const requireMember = async (projectId, requesterId, client = pool) => {
+  const members = await findMembersByProject(projectId, client);
   const memberPresent = members.find((m) => m.user_id === requesterId);
   if (!memberPresent) {
     const error = new Error("You are not a member of this project");
@@ -28,8 +29,8 @@ const requireMember = async (projectId, requesterId) => {
   return members;
 };
 
-const assertProjectPayable = async (projectId) => {
-  const members = await findMembersByProject(projectId);
+const assertProjectPayable = async (projectId, client = pool) => {
+  const members = await findMembersByProject(projectId, client);
   if (members.length === 0) {
     const error = new Error("Project has no members");
     error.statusCode = 400;
@@ -97,6 +98,11 @@ const calculateSplits = (amountKobo, members) => {
       const member = members.find((m) => m.user_id === s.userId);
       return member.role === "owner";
     });
+    if(!owner) {
+      const error = new Error("owner not found");
+      error.statusCode = 404;
+      throw error;
+    }
     if (owner)
       owner.shareKobo += leftover;
   }
@@ -110,9 +116,9 @@ const calculateSplits = (amountKobo, members) => {
   });
 };
 
-const projectEditable = async (projectId) => {
-  const project = await findProjectById(projectId);
-  const link = await findLinkByProject(projectId);
+const projectEditable = async (projectId, client = pool) => {
+  const project = await findProjectById(projectId, client);
+  const link = await findLinkByProject(projectId, client);
   if (project.status === "archived" || link) {
     const error = new Error("Project cannot be edited");
     error.statusCode = 409;
