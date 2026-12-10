@@ -50,13 +50,13 @@ const createPayout = async (payouts, client = pool) => {
   const insertQuery = `
     INSERT INTO payouts (
       payment_id, user_id, amount, percentage, bank_name, bank_code,
-      account_number, currency, country, reference_id, status
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pending')
+      account_number, currency, country, recipient_code, reference_id, status
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'pending')
     RETURNING id, payment_id, user_id, amount, reference_id, status
   `;
   const results = [];
   for (const p of payouts) {
-    const values = [p.paymentId, p.userId, p.amount, p.percentage, p.bankName, p.bankCode, p.accountNumber, p.currency, p.country, p.referenceId];
+    const values = [p.paymentId, p.userId, p.amount, p.percentage, p.bankName, p.bankCode, p.accountNumber, p.currency, p.country, p.recipientCode, p.referenceId];
     const { rows } = await client.query(insertQuery, values);
     results.push(rows[0]);
   }

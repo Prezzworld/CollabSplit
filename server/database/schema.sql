@@ -235,3 +235,18 @@ ALTER TABLE payment_links ADD COLUMN description TEXT;
 ALTER TABLE payment_links ADD COLUMN suggested_amount NUMERIC(18,2);
 ALTER TABLE payment_links ADD CONSTRAINT suggested_amount_positive
   CHECK (suggested_amount IS NULL OR suggested_amount > 0);
+
+
+-- ALTER payouts table
+BEGIN;
+ALTER TABLE payouts DROP CONSTRAINT payout_status_check;
+ALTER TABLE payouts ADD CONSTRAINT payout_status_check CHECK (status IN ('pending', 'processing', 'successful', 'failed', 'reversed'));
+ALTER TABLE payouts ALTER COLUMN status SET DEFAULT 'pending';
+ALTER TABLE payouts ADD COLUMN attempts INT NOT NULL DEFAULT 0, 
+  ADD COLUMN failure_reason TEXT, ADD COLUMN transfer_code TEXT;
+ALTER TABLE payouts ADD CONSTRAINT payout_attempts_check CHECK (attempts >= 0);
+
+ALTER TABLE project_members ADD COLUMN recipient_code TEXT;
+COMMIT;
+
+ALTER TABLE payouts ADD COLUMN recipient_code TEXT;

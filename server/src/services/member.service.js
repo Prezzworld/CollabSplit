@@ -1,4 +1,5 @@
 const pool = require("../config/db");
+const paystack = require("../config/paystack");
 const {
   addMemberToProject,
   findMembersByProject,
@@ -8,7 +9,7 @@ const {
 } = require("../repositories/member.repository");
 const {lockProject} = require("../repositories/project.repository");
 const { findUserByEmail } = require("../repositories/user.repository");
-const { requireOwner, projectEditable } = require("../utils/helperFunctions");
+const { requireOwner, projectEditable, requireMember } = require("../utils/helperFunctions");
 
 const addCollaborator = async ({ projectId, requesterId, memberData }) => {
   const memberUser = await findUserByEmail(memberData.email);
@@ -41,6 +42,7 @@ const addCollaborator = async ({ projectId, requesterId, memberData }) => {
       error.statusCode = 400;
       throw error;
     }
+
     const member = await addMemberToProject({
       projectId,
       userId: memberUser.id,
@@ -93,20 +95,58 @@ const getMembers = async ({ projectId, requesterId }) => {
 };
 
 const updateOwnMembership = async ({ projectId, requesterId, data }) => {
-  const updatedMember = await updateMemberDetails({
-    projectId,
-    userId: requesterId,
-    bankName: data.bank_name,
-    bankCode: data.bank_code,
-    accountNumber: data.account_number,
-    country: data.country,
-  });
-  if (!updatedMember) {
-    const memberError = new Error("You are not a member of this project");
-    memberError.statusCode = 403;
-    throw memberError;
+  try {
+    await requireMember(projectId, requesterId);
+    const {account_number, bank_code, bank_name, country} = data;
+
+    // Will come back to this later
+    // const resolveAccNum = await paystack.get(`/bank/resolve?account_number=${account_number}&bank_code=${bank_code}`);
+    
+    const transferRecipient = await paystack.post('/transferrecipient', {
+      type: 'nuban',
+      name: resolveAccNum.data.data.account_name,
+      account_number,
+      bank_code,
+      currency: 'NGN'
+    })
+
+     const updatedMember = await updateMemberDetails({
+      projectId,
+      userId: requesterId,
+      bankName: bank_name,
+      bankCode: bank_code,
+      accountNumber: account_number,
+      country,
+      recipientCode: transferRecipient.data.data.recipient_code
+    });
+    if (!updatedMember) {
+      const memberError = new Error("You are not a member of this project");
+      memberError.statusCode = 403;
+      throw memberError;
+    }
+    return updatedMember;
+  } catch (err) {
+    console.error("Paystack error:", err.response?.data || err.message);
+    if(err.statusCode) {
+      throw err;
+    }
+
+    if(err.response?.status === 422 || err.response?.status === 400) {
+      const error = new Error("Failed to resolve account details, please check the account number and bank code");
+      error.statusCode = err.response.status;
+      throw error;
+    }
+
+    if (err.code === "23503") {
+      const fkError = new Error("Invalid country code");
+      fkError.statusCode = 400;
+      throw fkError;
+    }
+
+      const error = new Error("Paystack service is currently unavailable, please try again later");
+      error.statusCode = 503;
+      throw error;
   }
-  return updatedMember;
 };
 
 const updateMemberPercentage = async ({

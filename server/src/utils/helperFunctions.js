@@ -66,6 +66,13 @@ const assertProjectPayable = async (projectId, client = pool) => {
     throw error;
   }
 
+  const memberHasNoRecipientCode = members.some((m) => !m.recipient_code);
+  if (memberHasNoRecipientCode) {
+    const error = new Error("All members must have a recipient code");
+    error.statusCode = 400;
+    throw error;
+  }
+
   return members;
 };
 
@@ -85,6 +92,7 @@ const calculateSplits = (amountKobo, members) => {
       bankCode: m.bank_code,
       accountNumber: m.account_number,
       country: m.country,
+      recipientCode: m.recipient_code,
       shareKobo: Math.floor((amountKobo * pcHundredths) / 10000),
     };
   });
